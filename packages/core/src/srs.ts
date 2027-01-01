@@ -1,11 +1,9 @@
 // Spaced repetition — Leitner boxes with 1/2/4/8/16 day intervals.
 //
 // Older snapshots stored simplified SM-2 cards (ease / repetitions /
-// intervalDays). Those cards remain readable forever: the schema below
+// intervalDays). Those cards remain readable forever: the parser below
 // normalises them to the nearest Leitner box on read, preserving their due
 // date. Nothing writes the legacy shape again.
-
-import { z } from 'zod';
 
 export const MAX_BOX = 5;
 
@@ -22,23 +20,6 @@ export interface SrsCard {
   dueAt: number; // epoch ms
   lapses: number;
 }
-
-const LeitnerCardSchema = z.object({
-  skillId: z.string().min(1),
-  box: z.number().int().min(0).max(MAX_BOX),
-  dueAt: z.number().finite(),
-  lapses: z.number().int().min(0).default(0),
-});
-
-/** Historical SM-2 card written before P5. Read-only; never written again. */
-const LegacySm2CardSchema = z.object({
-  skillId: z.string().min(1),
-  ease: z.number().min(1.3).finite(),
-  intervalDays: z.number().min(0).finite(),
-  repetitions: z.number().int().min(0),
-  dueAt: z.number().finite(),
-  lapses: z.number().int().min(0).default(0),
-});
 
 /**
  * Maps a legacy SM-2 card to a Leitner box without changing its due date.
@@ -57,28 +38,71 @@ export function leitnerBoxForLegacy(card: {
   return 5;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function parseLapses(value: unknown): number | null {
+  if (value === undefined) return 0;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+function parseLeitnerCard(value: Record<string, unknown>): SrsCard | null {
+  const { skillId, box, dueAt } = value;
+  const lapses = parseLapses(value.lapses);
+  if (
+    typeof skillId !== 'string' ||
+    skillId.length === 0 ||
+    !Number.isInteger(box) ||
+    (box as number) < 0 ||
+    (box as number) > MAX_BOX ||
+    !isFiniteNumber(dueAt) ||
+    lapses === null
+  ) {
+    return null;
+  }
+  return { skillId, box: box as number, dueAt, lapses };
+}
+
+function parseLegacyCard(value: Record<string, unknown>): SrsCard | null {
+  const { skillId, ease, intervalDays, repetitions, dueAt } = value;
+  const lapses = parseLapses(value.lapses);
+  if (
+    typeof skillId !== 'string' ||
+    skillId.length === 0 ||
+    !isFiniteNumber(ease) ||
+    ease < 1.3 ||
+    !isFiniteNumber(intervalDays) ||
+    intervalDays < 0 ||
+    typeof repetitions !== 'number' ||
+    !Number.isInteger(repetitions) ||
+    repetitions < 0 ||
+    !isFiniteNumber(dueAt) ||
+    lapses === null
+  ) {
+    return null;
+  }
+  return {
+    skillId,
+    box: leitnerBoxForLegacy({ intervalDays, repetitions }),
+    dueAt,
+    lapses,
+  };
+}
+
 /**
- * Zod schema for an SRS card. Accepts the current Leitner shape and the
- * legacy SM-2 shape, but always returns a Leitner card.
+ * Runtime equivalent of `SrsCardSchema` for progress migration. Accepts the
+ * current Leitner shape and the legacy SM-2 shape, always returning a Leitner
+ * card. Kept here (without Zod) so client bundles stay small.
  */
-export const SrsCardSchema = z
-  .union([LeitnerCardSchema, LegacySm2CardSchema])
-  .transform((card): SrsCard => {
-    if ('box' in card) {
-      return {
-        skillId: card.skillId,
-        box: card.box,
-        dueAt: card.dueAt,
-        lapses: card.lapses,
-      };
-    }
-    return {
-      skillId: card.skillId,
-      box: leitnerBoxForLegacy(card),
-      dueAt: card.dueAt,
-      lapses: card.lapses,
-    };
-  });
+export function parseSrsCard(value: unknown): SrsCard | null {
+  if (!isRecord(value)) return null;
+  return parseLeitnerCard(value) ?? parseLegacyCard(value);
+}
 
 export function newCard(skillId: string, now: number): SrsCard {
   return { skillId, box: 0, dueAt: now, lapses: 0 };

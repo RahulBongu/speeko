@@ -15,8 +15,8 @@ import {
   accuracy,
   toNativeDigits,
   isIndianLocale,
-  validateCourse,
 } from './index.js';
+import { validateCourse } from './schemas.js';
 
 describe('gamification', () => {
   it('level curve is monotonic', () => {

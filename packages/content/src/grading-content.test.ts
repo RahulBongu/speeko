@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gradeExercise, hasIndicScript, romanHint, validateCourse, type AnswerInput, type Course, type Exercise } from '@speeko/core';
+import { gradeExercise, hasIndicScript, romanHint, type AnswerInput, type Course, type Exercise } from '@speeko/core';
+import { validateCourse } from '@speeko/core/schemas';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const contentDir = resolve(here, '../../../content');

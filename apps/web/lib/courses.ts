@@ -1,10 +1,4 @@
-import {
-  CourseSchema,
-  type Course,
-  type Lesson,
-  type Locale,
-  type Unit,
-} from '@speeko/core';
+import type { Course, Lesson, Locale, Unit } from '@speeko/core';
 
 export interface CourseManifestEntry {
   id: string;
@@ -51,19 +45,62 @@ export function sortManifest(entries: CourseManifestEntry[]): CourseManifestEntr
   });
 }
 
-export async function fetchManifest(): Promise<CourseManifestEntry[]> {
-  const res = await fetch('/courses/manifest.json', { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Could not load courses (${res.status})`);
-  const data = (await res.json()) as CourseManifestEntry[];
-  return sortManifest(data);
+let manifestRequest: Promise<CourseManifestEntry[]> | null = null;
+const courseRequests = new Map<string, Promise<Course>>();
+
+/**
+ * Fetches the course manifest once per browser session. The static JSON is
+ * built and validated by `@speeko/content` (with schema defaults applied), so
+ * the client only needs a cheap shape check and can reuse the HTTP cache.
+ */
+export function fetchManifest(): Promise<CourseManifestEntry[]> {
+  if (!manifestRequest) {
+    manifestRequest = fetch('/courses/manifest.json')
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Could not load courses (${res.status})`);
+        const data: unknown = await res.json();
+        if (!Array.isArray(data)) throw new Error('Could not load courses (invalid manifest)');
+        return sortManifest(data as CourseManifestEntry[]);
+      })
+      .catch((error) => {
+        manifestRequest = null;
+        throw error;
+      });
+  }
+  return manifestRequest;
 }
 
-export async function fetchCourse(courseId: string): Promise<Course> {
-  const res = await fetch(`/courses/${encodeURIComponent(courseId)}.json`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Could not load course (${res.status})`);
-  const data: unknown = await res.json();
-  // Parse through Zod so schema defaults (acceptTypos, softScore, xpReward) apply.
-  return CourseSchema.parse(data);
+function isCourseShape(data: unknown): data is Course {
+  if (!data || typeof data !== 'object') return false;
+  const course = data as Partial<Course>;
+  return (
+    typeof course.id === 'string' &&
+    Array.isArray(course.units) &&
+    course.units.every(
+      (unit) =>
+        Boolean(unit) &&
+        typeof unit === 'object' &&
+        Array.isArray(unit.lessons),
+    )
+  );
+}
+
+export function fetchCourse(courseId: string): Promise<Course> {
+  const cached = courseRequests.get(courseId);
+  if (cached) return cached;
+  const request = fetch(`/courses/${encodeURIComponent(courseId)}.json`)
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`Could not load course (${res.status})`);
+      const data: unknown = await res.json();
+      if (!isCourseShape(data)) throw new Error('Could not load course (invalid course file)');
+      return data;
+    })
+    .catch((error) => {
+      courseRequests.delete(courseId);
+      throw error;
+    });
+  courseRequests.set(courseId, request);
+  return request;
 }
 
 export interface FlatLesson {

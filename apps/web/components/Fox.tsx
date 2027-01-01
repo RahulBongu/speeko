@@ -34,6 +34,8 @@ export interface FoxProps {
   combo?: number;
   /** Optional tap handler — turns the mascot into a button only when passed. */
   onTap?: () => void;
+  /** Fetch the current clip with high priority (used for the landing hero). */
+  priority?: boolean;
 }
 
 const FOX_REACTION_IDS = new Set<MascotReactionId>([
@@ -58,19 +60,22 @@ const ONE_SHOT_STATES = new Set<MascotState>([
 
 const TAP_REACTION_MS = 2400;
 
-const PRELOAD_CORE_CLIPS: readonly MascotState[] = [
-  'idle',
-  'greeting',
-  'thinking',
-  'correct_answer',
-  'incorrect_supportive',
-  'encouragement',
-  'talking',
-  'listening',
-  'lesson_complete',
-];
-
 const preloadedSrcs = new Set<string>();
+
+/**
+ * Warms animated clips on demand. Clip files are ~300-500KB each, so pages
+ * only fetch the state they render plus the tap reaction right before use.
+ */
+export function preloadFoxClips(states: readonly MascotState[]): void {
+  if (typeof window === 'undefined' || typeof window.Image === 'undefined') return;
+  for (const stateName of states) {
+    const src = `/mascot/clips/${stateName}.webp`;
+    if (preloadedSrcs.has(src)) continue;
+    preloadedSrcs.add(src);
+    const img = new window.Image();
+    img.src = src;
+  }
+}
 
 function isReactionId(value: unknown): value is MascotReactionId {
   return typeof value === 'string' && FOX_REACTION_IDS.has(value as MascotReactionId);
@@ -119,11 +124,13 @@ export function Fox({
   lookAt = null,
   combo = 0,
   onTap,
+  priority = false,
 }: FoxProps) {
   const [tapped, setTapped] = useState(false);
   const [encouraging, setEncouraging] = useState(false);
   const [clipNonce, setClipNonce] = useState(0);
   const [prevClip, setPrevClip] = useState<{ src: string; key: string } | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const semanticMood: FoxMood | 'correct' | 'incorrect' = isReactionId(mood)
@@ -191,20 +198,9 @@ export function Fox({
     }
   }, [state.semanticState]);
 
-  // Warm key lesson clips lazily so answer feedback transitions swap instantaneously.
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.Image === 'undefined') return;
-    const timer = window.setTimeout(() => {
-      for (const s of PRELOAD_CORE_CLIPS) {
-        const src = `/mascot/clips/${s}.webp`;
-        if (preloadedSrcs.has(src)) continue;
-        preloadedSrcs.add(src);
-        const img = new window.Image();
-        img.src = src;
-      }
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const warmTapClip = useCallback(() => {
+    if (state.semanticState !== 'greeting') preloadFoxClips(['greeting']);
+  }, [state.semanticState]);
 
   const handleTap = useCallback(() => {
     setTapped(true);
@@ -223,17 +219,31 @@ export function Fox({
   const animatedKey = ONE_SHOT_STATES.has(state.semanticState)
     ? `${state.semanticState}-${clipNonce}`
     : state.semanticState;
+  const currentReady = loadedKey === animatedKey;
 
   // Crossfade from the outgoing clip over 150ms so state changes never hard-cut.
+  // On-demand clips may still be downloading, so the outgoing clip stays
+  // visible until the new one has loaded (or a short safety timeout passes).
   const lastClipRef = useRef({ src: clipSrc, key: animatedKey });
   useEffect(() => {
     const previous = lastClipRef.current;
     lastClipRef.current = { src: clipSrc, key: animatedKey };
-    if (reducedMotion || previous.src === clipSrc) return;
+    if (reducedMotion || previous.src === clipSrc) {
+      setPrevClip(null);
+      return;
+    }
     setPrevClip(previous);
+  }, [clipSrc, animatedKey, reducedMotion]);
+
+  useEffect(() => {
+    if (!prevClip) return;
+    if (!currentReady) {
+      const fallback = window.setTimeout(() => setPrevClip(null), 2000);
+      return () => window.clearTimeout(fallback);
+    }
     const timer = window.setTimeout(() => setPrevClip(null), 160);
     return () => window.clearTimeout(timer);
-  }, [clipSrc, animatedKey, reducedMotion]);
+  }, [prevClip, currentReady]);
 
   const gazeX = lookAt ? Math.max(-1, Math.min(1, lookAt.x)) : 0;
   const gazeY = lookAt ? Math.max(-1, Math.min(1, lookAt.y)) : 0;
@@ -260,6 +270,9 @@ export function Fox({
       aria-hidden={decorative ? true : undefined}
       tabIndex={onTap ? 0 : undefined}
       onClick={onTap ? handleTap : undefined}
+      onPointerEnter={onTap ? warmTapClip : undefined}
+      onPointerDown={onTap ? warmTapClip : undefined}
+      onFocus={onTap ? warmTapClip : undefined}
       onKeyDown={
         onTap
           ? (event) => {
@@ -275,18 +288,27 @@ export function Fox({
         className="relative block h-full w-full transition-transform duration-200 ease-out motion-reduce:transform-none"
         style={tiltStyle}
       >
-        {/* Native <img> preserves 16fps animated WebP frames without _next/image re-encoding */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          key={animatedKey}
-          src={clipSrc}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className={`block h-full w-full select-none object-contain motion-reduce:hidden ${
-            prevClip && !reducedMotion ? 'animate-fox-fade-in' : ''
-          }`}
-        />
+        {/* Native <img> preserves 16fps animated WebP frames without _next/image
+            re-encoding. <picture> swaps to the static still under reduced motion
+            before the browser fetches anything, so those users never download a
+            clip and motion users never download the PNG. */}
+        <picture className="contents">
+          <source media="(prefers-reduced-motion: reduce)" srcSet={stillSrc} type="image/png" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={animatedKey}
+            src={clipSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            fetchPriority={priority ? 'high' : undefined}
+            loading={priority ? 'eager' : 'lazy'}
+            onLoad={() => setLoadedKey(animatedKey)}
+            className={`block h-full w-full select-none object-contain ${
+              prevClip && !reducedMotion && currentReady ? 'animate-fox-fade-in' : ''
+            }`}
+          />
+        </picture>
         {prevClip && !reducedMotion ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
@@ -295,17 +317,11 @@ export function Fox({
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="pointer-events-none absolute inset-0 block h-full w-full select-none animate-fox-fade-out object-contain"
+            className={`pointer-events-none absolute inset-0 block h-full w-full select-none object-contain motion-reduce:hidden ${
+              currentReady ? 'animate-fox-fade-out' : ''
+            }`}
           />
         ) : null}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={stillSrc}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="hidden h-full w-full select-none object-contain motion-reduce:block"
-        />
       </span>
       {accessory ? <CosmeticBadge accessory={accessory} /> : null}
     </span>

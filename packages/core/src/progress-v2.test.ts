@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   DAILY_GOAL,
   PROGRESS_VERSION,
-  ProgressSnapshotSchema,
-  ProgressStateSchema,
-  ProgressStateV1Schema,
   emptyProgress,
   mergeProgress,
   migrateProgress,
@@ -12,6 +9,11 @@ import {
   todayKey,
   upgradeProgress,
 } from './progress.js';
+import {
+  ProgressSnapshotSchema,
+  ProgressStateSchema,
+  ProgressStateV1Schema,
+} from './schemas.js';
 import { buildHabitReport, computeStreak } from './habits.js';
 
 const NOW = new Date(2026, 10, 15, 12, 0);

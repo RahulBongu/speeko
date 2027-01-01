@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ProgressStateSchema,
   applyReviews,
   dueReviewCards,
   emptyProgress,
   mergeProgress,
   type ProgressState,
 } from './progress.js';
+import { ProgressStateSchema } from './schemas.js';
 import { newCard } from './srs.js';
 
 function snapshot(overrides: Partial<ProgressState> = {}): ProgressState {

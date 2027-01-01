@@ -1,9 +1,6 @@
 ﻿import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { resolve, join } from 'node:path';
-import { z } from 'zod';
+import { join } from 'node:path';
 import {
-  CourseSchema,
-  validateCourse,
   type Course,
   type Locale,
   type Unit,
@@ -12,6 +9,7 @@ import {
   ALL_LOCALES,
   LOCALE_LABEL,
 } from '@speeko/core';
+import { CourseSchema, validateCourse } from '@speeko/core/schemas';
 
 export { CourseSchema, validateCourse, ALL_LOCALES, LOCALE_LABEL };
 export type { Course, Locale };
@@ -163,40 +161,51 @@ export function buildCourses(inputDir: string, outputDir: string): BuildResult {
     throw new Error(`Content validation failed:\n${msg}`);
   }
   const files: string[] = [];
-  let count = 0;
+  const built: Course[] = [];
   for (const r of results) {
-    const course = JSON.parse(readFileSync(r.file, 'utf8')) as Course;
-    course.reviewStatus = course.reviewStatus ?? 'automated_reviewed';
-    for (const u of course.units) {
-      u.reviewStatus = u.reviewStatus ?? 'automated_reviewed';
-      for (const l of u.lessons) {
-        l.reviewStatus = l.reviewStatus ?? 'automated_reviewed';
-      }
-    }
+    const raw = JSON.parse(readFileSync(r.file, 'utf8')) as Record<string, unknown>;
+    const rawUnits = Array.isArray(raw.units)
+      ? (raw.units as Array<Record<string, unknown>>)
+      : [];
+    // Parse through the schema so generated bundles carry every default
+    // (acceptTypos, softScore, xpReward, sourceLocale, crownLevel, ...). The
+    // web client can then trust the validated JSON without shipping Zod.
+    const course = CourseSchema.parse(raw);
+    if (raw.reviewStatus == null) course.reviewStatus = 'automated_reviewed';
+    course.units.forEach((unit, unitIndex) => {
+      const rawUnit = rawUnits[unitIndex];
+      if (rawUnit && rawUnit.reviewStatus == null) unit.reviewStatus = 'automated_reviewed';
+      const rawLessons =
+        rawUnit && Array.isArray(rawUnit.lessons)
+          ? (rawUnit.lessons as Array<Record<string, unknown>>)
+          : [];
+      unit.lessons.forEach((lesson, lessonIndex) => {
+        if (rawLessons[lessonIndex] && rawLessons[lessonIndex].reviewStatus == null) {
+          lesson.reviewStatus = 'automated_reviewed';
+        }
+      });
+    });
     const outName = `${course.id}.json`;
     const outPath = join(outputDir, outName);
     writeFileSync(outPath, JSON.stringify(course, null, 2));
     files.push(outPath);
-    count++;
+    built.push(course);
   }
-  // Write an index manifest.
-  const manifest = results.map((r) => {
-    const c = JSON.parse(readFileSync(r.file, 'utf8')) as Course;
-    return {
-      id: c.id,
-      locale: c.locale,
-      title: c.title,
-      difficulty: c.difficulty,
-      units: c.units.length,
-      lessons: c.units.reduce((n, u) => n + u.lessons.length, 0),
-      exercises: c.units.reduce((n, u) => n + u.lessons.reduce((m, l) => m + l.exercises.length, 0), 0),
-      reviewStatus: c.reviewStatus ?? 'automated_reviewed',
-      file: `${c.id}.json`,
-    };
-  });
+  // Write an index manifest from the same normalized courses.
+  const manifest = built.map((course) => ({
+    id: course.id,
+    locale: course.locale,
+    title: course.title,
+    difficulty: course.difficulty,
+    units: course.units.length,
+    lessons: course.units.reduce((n, u) => n + u.lessons.length, 0),
+    exercises: course.units.reduce((n, u) => n + u.lessons.reduce((m, l) => m + l.exercises.length, 0), 0),
+    reviewStatus: course.reviewStatus,
+    file: `${course.id}.json`,
+  }));
   writeFileSync(join(outputDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   files.push(join(outputDir, 'manifest.json'));
-  return { courses: count, outputDir, files };
+  return { courses: built.length, outputDir, files };
 }
 
 // --- Audio manifest ---------------------------------------------------------

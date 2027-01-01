@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { DAILY_GOAL_DEFAULT } from './config.js';
 import {
   addDays,
@@ -9,70 +8,22 @@ import {
   isDayKey,
   isValidTimeZone,
 } from './habits.js';
-import { isDue, newCard, review, SrsCardSchema, type SrsCard } from './srs.js';
+import { isDue, newCard, parseSrsCard, review, type SrsCard } from './srs.js';
 import { updateStreak } from './gamification.js';
+import type { LessonRecord, ProgressSnapshot, ProgressState } from './schemas.js';
+
+export type {
+  LessonRecord,
+  ProgressSnapshot,
+  ProgressState,
+  ProgressStateV1,
+} from './schemas.js';
 
 /** Number of XP that counts as a completed daily goal. */
 export const DAILY_GOAL = DAILY_GOAL_DEFAULT;
 
 /** Current snapshot version. v1 snapshots remain readable forever. */
 export const PROGRESS_VERSION = 2;
-
-export const LessonRecordSchema = z.object({
-  courseId: z.string().min(1),
-  lessonId: z.string().min(1),
-  completedAt: z.string().datetime(),
-  accuracy: z.number().min(0).max(1),
-  xp: z.number().int().min(0),
-});
-
-const DateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
-const TimeZoneSchema = z.string().min(1).max(64);
-
-/** Fields shared by every snapshot version. */
-const progressFields = {
-  xp: z.number().int().min(0),
-  streak: z.number().int().min(0),
-  lastActiveDate: DateKeySchema.nullable(),
-  todayDate: DateKeySchema,
-  todayXp: z.number().int().min(0),
-  completed: z.record(z.string(), LessonRecordSchema),
-  lastCourseId: z.string().nullable(),
-  lastLessonId: z.string().nullable(),
-  srs: z.record(z.string(), SrsCardSchema).default({}),
-};
-
-export const ProgressStateV1Schema = z.object({
-  version: z.literal(1),
-  ...progressFields,
-});
-
-export const ProgressStateV2Schema = z.object({
-  version: z.literal(2),
-  ...progressFields,
-  /** Device-local XP and lesson counts per day, for guest habit history. */
-  activity: z.record(DateKeySchema, z.object({
-    xp: z.number().int().min(0),
-    lessons: z.number().int().min(0),
-  })).default({}),
-  /** Learner-settable daily XP goal (default 50). */
-  dailyGoal: z.number().int().min(1).max(1000).default(DAILY_GOAL),
-  /** IANA timezone used for day boundaries; null until the client reports one. */
-  timeZone: TimeZoneSchema.nullable().default(null),
-  /** Equipped fox cosmetic id, or null for the default fox. */
-  equippedCosmetic: z.string().min(1).max(64).nullable().default(null),
-});
-
-/** Strict input schema for the API: accepts legacy v1 and current v2. */
-export const ProgressSnapshotSchema = z.union([ProgressStateV1Schema, ProgressStateV2Schema]);
-
-/** Current (v2) snapshot schema. v1 has its own schema above and is never mutated. */
-export const ProgressStateSchema = ProgressStateV2Schema;
-
-export type LessonRecord = z.infer<typeof LessonRecordSchema>;
-export type ProgressStateV1 = z.infer<typeof ProgressStateV1Schema>;
-export type ProgressState = z.infer<typeof ProgressStateV2Schema>;
-export type ProgressSnapshot = z.infer<typeof ProgressSnapshotSchema>;
 
 export interface CompletionInput {
   courseId: string;
@@ -183,12 +134,51 @@ function seedActivity(
   return activity;
 }
 
+// Mirrors Zod's default `z.string().datetime()` (UTC, optional seconds/fraction).
+const ISO_UTC_DATETIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?Z$/;
+
+function isValidUtcDateTime(value: string): boolean {
+  const match = ISO_UTC_DATETIME.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!;
+  return day <= daysInMonth;
+}
+
+function parseLessonRecord(value: unknown): LessonRecord | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { courseId, lessonId, completedAt, accuracy, xp } = value as Record<string, unknown>;
+  if (
+    typeof courseId !== 'string' ||
+    courseId.length === 0 ||
+    typeof lessonId !== 'string' ||
+    lessonId.length === 0 ||
+    typeof completedAt !== 'string' ||
+    !isValidUtcDateTime(completedAt) ||
+    typeof accuracy !== 'number' ||
+    !Number.isFinite(accuracy) ||
+    accuracy < 0 ||
+    accuracy > 1 ||
+    typeof xp !== 'number' ||
+    !Number.isInteger(xp) ||
+    xp < 0
+  ) {
+    return null;
+  }
+  return { courseId, lessonId, completedAt, accuracy, xp };
+}
+
 function coerceCompleted(raw: unknown): Record<string, LessonRecord> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, LessonRecord> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    const parsed = LessonRecordSchema.safeParse(value);
-    if (parsed.success) out[key] = parsed.data;
+    const record = parseLessonRecord(value);
+    if (record) out[key] = record;
   }
   return out;
 }
@@ -197,8 +187,8 @@ function coerceSrs(raw: unknown): Record<string, SrsCard> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, SrsCard> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    const parsed = SrsCardSchema.safeParse(value);
-    if (parsed.success) out[key] = parsed.data;
+    const card = parseSrsCard(value);
+    if (card) out[key] = card;
   }
   return out;
 }

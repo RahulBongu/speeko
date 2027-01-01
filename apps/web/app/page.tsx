@@ -317,6 +317,7 @@ export default function HomePage() {
                 <Fox
                   mood={started ? 'welcome_back' : 'greeting'}
                   accessory={progress?.equippedCosmetic ?? null}
+                  priority
                   patrol
                   onTap={() => {
                     const pick = nextVariedMascotReaction('correct_answer');

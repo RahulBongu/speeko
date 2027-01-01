@@ -11,6 +11,8 @@ async function shot(page: Page, project: string, name: string) {
 test('single Speeko fox transitions smoothly across lesson states without duplication', async ({
   page,
 }, testInfo) => {
+  const requested: string[] = [];
+  page.on('request', (request) => requested.push(request.url()));
   await page.goto('/lesson/hi-starter/hi-starter-u1-l1');
   await expect(page.getByRole('button', { name: 'Check' })).toBeVisible();
 
@@ -74,24 +76,34 @@ test('single Speeko fox transitions smoothly across lesson states without duplic
     .poll(() => animatedImg.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
     .toBe(true);
   await shot(page, testInfo.project.name, '05-lesson-complete.png');
+  // Motion users should never download the hidden reduced-motion PNG stills.
+  expect(requested.filter((url) => url.includes('/mascot/stills/'))).toEqual([]);
 });
 
 test('empty practice hub shows sleepy mascot calmly and honors reduced motion', async ({
   page,
 }) => {
+  const requested: string[] = [];
+  page.on('request', (request) => requested.push(request.url()));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/practice');
   await expect(page.getByRole('heading', { name: 'Nothing to practice yet' })).toBeVisible();
   const sleepyFox = page.locator('[data-fox-mascot="true"][data-mascot-state="sleepy"]');
   await expect(sleepyFox).toHaveCount(1);
-  const animatedClip = sleepyFox.locator('img').first();
-  const staticStill = sleepyFox.locator('img').nth(1);
-  await expect(animatedClip).toBeHidden();
-  await expect(staticStill).toBeVisible();
-  await expect(staticStill).toHaveAttribute('src', '/mascot/stills/sleepy.png');
+  // <picture> swaps to the static still before fetching, so only one image
+  // node exists and its currentSrc points at the PNG instead of the clip.
+  const stillImage = sleepyFox.locator('img');
+  await expect(stillImage).toHaveCount(1);
+  await expect(stillImage).toBeVisible();
   await expect
-    .poll(() => staticStill.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .poll(() =>
+      stillImage.evaluate((img: HTMLImageElement) =>
+        img.currentSrc.endsWith('/mascot/stills/sleepy.png') && img.complete && img.naturalWidth > 0,
+      ),
+    )
     .toBe(true);
+  // Reduced-motion users should never download the animated WebP clip.
+  expect(requested.filter((url) => url.includes('/mascot/clips/'))).toEqual([]);
 });
 
 test('personalizes modules by experience, shows module topics/answers guide, Flow header logo, and Telugu prompts', async ({

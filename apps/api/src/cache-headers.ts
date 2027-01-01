@@ -34,7 +34,9 @@ function pathnameOf(url: string): string {
 
 /**
  * Fastify plugin that forces `Cache-Control: no-store` on every `/api/*`
- * response. Register it at the root (before/alongside the route plugins):
+ * response unless the route explicitly set a public cache policy (currently
+ * only the shared course content GET endpoints do). Register it at the root
+ * (before/alongside the route plugins):
  *
  *   import cacheHeaders from './cache-headers.js';
  *   await app.register(cacheHeaders);
@@ -50,7 +52,7 @@ const cacheHeadersPlugin: FastifyPluginAsync = async function cacheHeaders(
 ): Promise<void> {
   app.addHook('onSend', async (request, reply, payload) => {
     const path = pathnameOf(request.raw.url ?? request.url);
-    if (API_PATH.test(path)) {
+    if (API_PATH.test(path) && !reply.hasHeader('Cache-Control')) {
       reply.header('Cache-Control', NO_STORE_CACHE_CONTROL);
     }
     return payload;

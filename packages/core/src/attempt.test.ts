@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CourseSchema, type Course } from './content.js';
+import type { Course } from './content.js';
+import { CourseSchema } from './schemas.js';
 import {
   reviewsForAttempt,
   scoreLessonAttempt,

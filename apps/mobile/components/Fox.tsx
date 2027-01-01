@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -69,7 +69,7 @@ function isReactionId(value: unknown): value is MascotReactionId {
  * Reanimated 6×6 alpha-matted Flow reference sprite sheets (`assets/mascot/sprites/*.webp`),
  * falling back to crisp static `.png` peak stills when reduced motion is enabled.
  */
-export function Fox({
+function FoxComponent({
   mood = 'idle',
   accessory = null,
   style,
@@ -356,5 +356,53 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
+
+function styleEqual(a: FoxProps['style'], b: FoxProps['style']): boolean {
+  if (a === b) return true;
+  const flatA = StyleSheet.flatten(a) as Record<string, unknown> | undefined;
+  const flatB = StyleSheet.flatten(b) as Record<string, unknown> | undefined;
+  if (flatA === flatB) return true;
+  if (!flatA || !flatB) return false;
+  const keysA = Object.keys(flatA);
+  if (keysA.length !== Object.keys(flatB).length) return false;
+  for (const key of keysA) {
+    if (flatA[key] !== flatB[key]) return false;
+  }
+  return true;
+}
+
+/**
+ * Lesson screens re-render on every keystroke and feedback tick while passing
+ * equivalent inline style objects (`{ width, height }`). Compare those by
+ * value and lookAt by coordinates so the animated sprite tree only re-renders
+ * when something it actually displays changes.
+ */
+function foxPropsEqual(prev: FoxProps, next: FoxProps): boolean {
+  if (
+    prev.mood !== next.mood ||
+    prev.accessory !== next.accessory ||
+    prev.speaking !== next.speaking ||
+    prev.listening !== next.listening ||
+    prev.combo !== next.combo ||
+    prev.title !== next.title ||
+    prev.onTap !== next.onTap
+  ) {
+    return false;
+  }
+  if (prev.lookAt !== next.lookAt) {
+    if (
+      !prev.lookAt ||
+      !next.lookAt ||
+      prev.lookAt.x !== next.lookAt.x ||
+      prev.lookAt.y !== next.lookAt.y
+    ) {
+      return false;
+    }
+  }
+  return styleEqual(prev.style, next.style);
+}
+
+export const Fox = memo(FoxComponent, foxPropsEqual);
+Fox.displayName = 'Fox';
 
 export default Fox;

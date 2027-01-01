@@ -2,7 +2,6 @@
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { validateCourse } from '@speeko/core';
 import { SiteHeader } from '@/components/AppHeader';
 import { Fox } from '@/components/Fox';
 import { ArrowLeftIcon } from '@/components/icons';
@@ -35,9 +34,11 @@ export default function StudioEditor({ params }: { params: Promise<{ id: string 
     };
   }, [id, reloadKey]);
 
-  const validate = (value: string) => {
+  const validate = async (value: string) => {
     try {
       const parsed = JSON.parse(value);
+      // Load the validator only when the editor actually checks a course.
+      const { validateCourse } = await import('@speeko/core/schemas');
       validateCourse(parsed);
       setErrors([]);
     } catch (e) {
@@ -48,7 +49,7 @@ export default function StudioEditor({ params }: { params: Promise<{ id: string 
 
   const onChange = (value: string) => {
     setText(value);
-    validate(value);
+    void validate(value);
   };
 
   const download = () => {

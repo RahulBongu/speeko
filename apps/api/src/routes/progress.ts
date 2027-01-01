@@ -1,13 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import {
-  ProgressSnapshotSchema,
   SHOP_ITEMS,
   emptyProgress,
   mergeProgress,
   migrateProgress,
   upgradeProgress,
 } from '@speeko/core';
+import { ProgressSnapshotSchema } from '@speeko/core/schemas';
 import { getDb } from '../db/client.js';
 import { progressSnapshots, userInventory } from '../db/schema.js';
 import { sessionFromHeaders } from './auth.js';

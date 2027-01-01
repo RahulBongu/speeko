@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CourseSchema, type Course, type Lesson } from '@speeko/core';
+import type { Course, Lesson } from '@speeko/core';
+import { CourseSchema } from '@speeko/core/schemas';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cache = new Map<string, Course>();

@@ -8,7 +8,7 @@ import {
   practiceOverview,
 } from './practice.js';
 import { emptyProgress, lessonKey, type ProgressState } from './progress.js';
-import { validateCourse } from './content.js';
+import { validateCourse } from './schemas.js';
 
 const NOW = Date.UTC(2026, 10, 15, 12, 0);
 const DAY = 86_400_000;

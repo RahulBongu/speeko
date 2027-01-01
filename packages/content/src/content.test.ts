@@ -9,7 +9,7 @@ import {
   scaffoldCourse,
   collectAudioEntries,
 } from './index.js';
-import { validateCourse } from '@speeko/core';
+import { validateCourse } from '@speeko/core/schemas';
 
 function withTempDir(fn: (dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), 'speeko-content-'));
