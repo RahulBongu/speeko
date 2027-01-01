@@ -27,6 +27,13 @@ Companion to `docs/design/ui-rescue-audit.md` (Phase 1/2 history) and `docs/desi
 - Mobile respects safe areas; fixed bottom bars and primary actions must stay reachable. `apps/mobile/app.json` is portrait-oriented.
 - Reduced motion: web CSS media query; mobile `AccessibilityInfo` / `useReducedMotion`.
 
+## Mascot animation polish
+
+- Web (`apps/web/components/Fox.tsx`): state changes crossfade over 150ms (outgoing clip fades out while the incoming clip fades in) instead of hard-cutting; both layers are `aria-hidden` and the effect is skipped under `prefers-reduced-motion: reduce`.
+- Tap reactions on web and mobile now play for the full one-shot clip (~2.3–2.4s) instead of resetting at 650ms. A repeat tap restarts the clip and resets the hold timer, and timers are cleared on unmount.
+- Mobile (`apps/mobile/components/Fox.tsx`): one-shot reactions add a small squash-and-spring accent (0.94 → spring back to 1) on the sprite layer, disabled when reduce motion is enabled.
+- Regression guard: `tests/e2e/mascot.spec.ts` covers the full reaction hold, repeat-tap timer reset, settle back to the resting pose, and the static reduced-motion still.
+
 ## Re-running checks and captures
 
 ```bash
