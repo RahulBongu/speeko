@@ -338,6 +338,14 @@ const config: Config = {
             opacity: '0',
           },
         },
+        'fox-fade-out': {
+          '0%': { opacity: '1' },
+          '100%': { opacity: '0' },
+        },
+        'fox-fade-in': {
+          '0%': { opacity: '0.35' },
+          '100%': { opacity: '1' },
+        },
       },
       animation: {
         bob: 'bob 3.2s ease-in-out infinite',
@@ -392,6 +400,8 @@ const config: Config = {
         'logo-sway': 'logo-sway 5.6s ease-in-out infinite',
         'logo-note-a': 'logo-note-a 3.9s cubic-bezier(.22,1,.36,1) infinite',
         'logo-note-b': 'logo-note-b 4.7s cubic-bezier(.22,1,.36,1) 1.3s infinite',
+        'fox-fade-out': 'fox-fade-out .16s ease-out forwards',
+        'fox-fade-in': 'fox-fade-in .16s ease-out',
       },
     },
   },

@@ -53,7 +53,7 @@ test('single Speeko fox transitions smoothly across lesson states without duplic
   // Answering incorrectly triggers supportive expression -> recovers smoothly into encouragement
   await page.locator('main button[aria-pressed]').nth(2).click();
   await page.getByRole('button', { name: 'Check' }).click();
-  await expect(page.getByText('Not quite')).toBeVisible();
+  await expect(page.getByText('Not quite', { exact: true })).toBeVisible();
   await expect(fox).toHaveCount(1);
   await expect(fox).toHaveAttribute('data-mascot-state', 'incorrect_supportive');
   await expect(animatedImg).toHaveAttribute('src', '/mascot/clips/incorrect_supportive.webp');
@@ -148,4 +148,33 @@ test('personalizes modules by experience, shows module topics/answers guide, Flo
   await page.getByRole('button', { name: 'Check' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Type "hello" (in Telugu)' })).toBeVisible();
+});
+
+test('tapping the mascot holds its full reaction before settling back', async ({ page }) => {
+  // Seed a returning learner so the resting pose is welcome_back (not greeting),
+  // which proves the tap actually switches clips and is not cut short mid-reaction.
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'speeko.progress.v2',
+      JSON.stringify({ version: 2, xp: 50 }),
+    );
+  });
+  await page.goto('/');
+  const fox = page.locator('[data-fox-mascot="true"]').first();
+  await expect(fox).toHaveAttribute('role', 'button');
+  await expect(fox).toHaveAttribute('data-mascot-state', 'welcome_back');
+  // The landing fox has an intentional continuous idle bob, so bypass
+  // Playwright's stability wait while still using a real pointer click.
+  await fox.click({ force: true });
+  await expect(fox).toHaveAttribute('data-mascot-state', 'greeting');
+  await expect(fox).toHaveAttribute('data-mascot-paw', 'wave');
+  // Reaction must not be cut short (previously reset at 650ms).
+  await page.waitForTimeout(1100);
+  await expect(fox).toHaveAttribute('data-mascot-state', 'greeting');
+  // A second tap restarts the reaction and resets the hold timer.
+  await fox.click({ force: true });
+  await page.waitForTimeout(1400);
+  await expect(fox).toHaveAttribute('data-mascot-state', 'greeting');
+  // After the full reaction it settles back to the resting pose.
+  await expect(fox).toHaveAttribute('data-mascot-state', 'welcome_back', { timeout: 2500 });
 });

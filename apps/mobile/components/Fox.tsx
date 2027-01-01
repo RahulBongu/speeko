@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -12,6 +12,8 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withRepeat,
+  withSequence,
+  withSpring,
   withTiming,
   Easing,
 } from 'react-native-reanimated';
@@ -55,6 +57,7 @@ const FOX_REACTION_IDS = new Set<MascotReactionId>([
 const SPRITE_COLS = 6;
 const SPRITE_FRAMES = 36;
 const REACTION_DURATION_MS = 2300;
+const TAP_REACTION_MS = REACTION_DURATION_MS + 100;
 const LOOP_DURATION_MS = 3200;
 
 function isReactionId(value: unknown): value is MascotReactionId {
@@ -144,13 +147,18 @@ export function Fox({
     };
   }, [semanticMood]);
 
-  useEffect(() => {
-    if (!tapped) return;
-    const t = setTimeout(() => setTapped(false), 650);
-    return () => clearTimeout(t);
-  }, [tapped]);
+  // Let the full one-shot reaction finish before settling back to idle; a
+  // repeated tap resets the hold timer so the restart gets its full duration.
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    },
+    [],
+  );
 
   const frameProgress = useSharedValue(0);
+  const reactionPop = useSharedValue(1);
   const asset = FOX_MASCOT_ASSETS[state.semanticState];
 
   useEffect(() => {
@@ -185,6 +193,20 @@ export function Fox({
     return () => cancelAnimation(frameProgress);
   }, [state.semanticState, asset.oneShot, reduceMotion, tapped, frameProgress]);
 
+  // A small squash-and-spring accent on one-shot reactions makes state changes
+  // feel physically weighted instead of cutting straight to a new sprite sheet.
+  useEffect(() => {
+    cancelAnimation(reactionPop);
+    if (reduceMotion || !asset.oneShot) {
+      reactionPop.value = 1;
+      return;
+    }
+    reactionPop.value = withSequence(
+      withTiming(0.94, { duration: 90, easing: Easing.out(Easing.quad) }),
+      withSpring(1, { damping: 11, stiffness: 260 }),
+    );
+  }, [state.semanticState, asset.oneShot, reduceMotion, reactionPop]);
+
   const spriteStyle = useAnimatedStyle(() => {
     const idx = Math.min(SPRITE_FRAMES - 1, Math.max(0, Math.floor(frameProgress.value)));
     const col = idx % SPRITE_COLS;
@@ -197,8 +219,17 @@ export function Fox({
     };
   }, [cellSize]);
 
+  const popStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: reactionPop.value }],
+  }));
+
   const handleTap = useCallback(() => {
     setTapped(true);
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = setTimeout(() => {
+      tapTimerRef.current = null;
+      setTapped(false);
+    }, TAP_REACTION_MS);
     onTap?.();
   }, [onTap]);
 
@@ -243,17 +274,19 @@ export function Fox({
           style={{ width: cellSize, height: cellSize }}
         />
       ) : (
-        <Animated.View
-          style={[
-            { width: cellSize * SPRITE_COLS, height: cellSize * SPRITE_COLS },
-            spriteStyle,
-          ]}
-        >
-          <Image
-            source={asset.sprite}
-            resizeMode="stretch"
-            style={{ width: cellSize * SPRITE_COLS, height: cellSize * SPRITE_COLS }}
-          />
+        <Animated.View style={[{ width: cellSize, height: cellSize }, popStyle]}>
+          <Animated.View
+            style={[
+              { width: cellSize * SPRITE_COLS, height: cellSize * SPRITE_COLS },
+              spriteStyle,
+            ]}
+          >
+            <Image
+              source={asset.sprite}
+              resizeMode="stretch"
+              style={{ width: cellSize * SPRITE_COLS, height: cellSize * SPRITE_COLS }}
+            />
+          </Animated.View>
         </Animated.View>
       )}
       {accessory ? (

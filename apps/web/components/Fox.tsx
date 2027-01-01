@@ -56,6 +56,8 @@ const ONE_SHOT_STATES = new Set<MascotState>([
   'welcome_back',
 ]);
 
+const TAP_REACTION_MS = 2400;
+
 const PRELOAD_CORE_CLIPS: readonly MascotState[] = [
   'idle',
   'greeting',
@@ -121,6 +123,8 @@ export function Fox({
   const [tapped, setTapped] = useState(false);
   const [encouraging, setEncouraging] = useState(false);
   const [clipNonce, setClipNonce] = useState(0);
+  const [prevClip, setPrevClip] = useState<{ src: string; key: string } | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   const semanticMood: FoxMood | 'correct' | 'incorrect' = isReactionId(mood)
     ? foxMoodForReaction(mood)
@@ -160,10 +164,23 @@ export function Fox({
   }, [semanticMood]);
 
   useEffect(() => {
-    if (!tapped) return;
-    const timer = window.setTimeout(() => setTapped(false), 650);
-    return () => window.clearTimeout(timer);
-  }, [tapped]);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReducedMotion(media.matches);
+    sync();
+    media.addEventListener?.('change', sync);
+    return () => media.removeEventListener?.('change', sync);
+  }, []);
+
+  // A tap plays the full ~2.4s reaction before settling back; repeated taps
+  // reset the hold timer so the restart always gets its full duration.
+  const tapTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (prevSemanticRef.current !== state.semanticState) {
@@ -192,6 +209,11 @@ export function Fox({
   const handleTap = useCallback(() => {
     setTapped(true);
     setClipNonce((n) => n + 1);
+    if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = window.setTimeout(() => {
+      tapTimerRef.current = null;
+      setTapped(false);
+    }, TAP_REACTION_MS);
     onTap?.();
   }, [onTap]);
 
@@ -201,6 +223,17 @@ export function Fox({
   const animatedKey = ONE_SHOT_STATES.has(state.semanticState)
     ? `${state.semanticState}-${clipNonce}`
     : state.semanticState;
+
+  // Crossfade from the outgoing clip over 150ms so state changes never hard-cut.
+  const lastClipRef = useRef({ src: clipSrc, key: animatedKey });
+  useEffect(() => {
+    const previous = lastClipRef.current;
+    lastClipRef.current = { src: clipSrc, key: animatedKey };
+    if (reducedMotion || previous.src === clipSrc) return;
+    setPrevClip(previous);
+    const timer = window.setTimeout(() => setPrevClip(null), 160);
+    return () => window.clearTimeout(timer);
+  }, [clipSrc, animatedKey, reducedMotion]);
 
   const gazeX = lookAt ? Math.max(-1, Math.min(1, lookAt.x)) : 0;
   const gazeY = lookAt ? Math.max(-1, Math.min(1, lookAt.y)) : 0;
@@ -250,8 +283,21 @@ export function Fox({
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="block h-full w-full select-none object-contain motion-reduce:hidden"
+          className={`block h-full w-full select-none object-contain motion-reduce:hidden ${
+            prevClip && !reducedMotion ? 'animate-fox-fade-in' : ''
+          }`}
         />
+        {prevClip && !reducedMotion ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            key={`${prevClip.key}-out`}
+            src={prevClip.src}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 block h-full w-full select-none animate-fox-fade-out object-contain"
+          />
+        ) : null}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={stillSrc}
