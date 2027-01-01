@@ -42,5 +42,5 @@ The API uses Fastify's built-in logger. Logs include method, URL, host, remote a
 
 ## What is implemented vs. prepared
 
-- **Implemented:** `/health` endpoint, structured request logging, production secret validation, rate-limit response with `Retry-After`, `Cache-Control: no-store` on `/api/*`.
+- **Implemented:** `/health` endpoint, structured request logging, production secret validation, rate-limit response with `Retry-After`, `Cache-Control: no-store` on user-specific/error `/api/*` responses, and public caching (`max-age=300, stale-while-revalidate=86400`) plus weak ETag/304 and br/gzip compression on shared course GETs (`/api/courses`, `/api/courses/:id`).
 - **Prepared (not active):** alert matrix, backup/restore procedure, secret rotation steps, monitoring runbook. No monitoring product is installed and no alerts fire today.

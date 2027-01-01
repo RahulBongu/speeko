@@ -34,7 +34,7 @@ Open http://localhost:3000. `pnpm dev` starts the web app on port 3000 and the A
 | `pnpm --filter @speeko/api dev` | API on port 3001 (`/health`, `/api/auth/*`, `/api/progress`, `/api/lesson-completions`) |
 | `pnpm --filter @speeko/mobile start` | Expo dev server (SDK 58 uses a development build for native modules; see `docs/qa/native-device-checklist.md`) |
 | `pnpm typecheck` | TypeScript across every package |
-| `pnpm test` | Vitest suites for grading, progress merging, guidebook extraction, eligibility filtering, course content and client-IP trust rules, plus the mobile Jest suite (91 tests, 19 suites) through Turbo |
+| `pnpm test` | Vitest suites for grading, progress merging, guidebook extraction, eligibility filtering, course content, API routes and client-IP trust rules, plus the mobile Jest suite (97 tests, 19 suites) through Turbo |
 | `pnpm build` | Production builds for web, API, mobile-web, content |
 | `pnpm lint` | ESLint for web and mobile (non-interactive) |
 | `pnpm e2e` | Playwright route smoke tests + screenshots (requires `pnpm build`) |
@@ -155,10 +155,11 @@ content/      Per-locale course JSON
 ## Verification
 
 - `pnpm typecheck` — 6 Turbo tasks clean
-- `pnpm test` — 156 core + 18 content + 12 API (Vitest) and 91 mobile (Jest, 19 suites), all passing
-- `pnpm build` — web, API, mobile-web export, and content bundle all succeed
-- `pnpm lint` — web and mobile pass (one intentional `<img>` warning in the lesson player)
-- `pnpm e2e` — Playwright checks across routes, onboarding, rewards, reward integrity, habits, shop, social, practice, rate limiting, license texts, marketing-page rendering, the progress-endpoint integrity boundary, account deletion, the honest AI gate, and axe-core accessibility at 1280×800 and 390×844. Screenshots live in `test-results/screenshots/`; curated key screenshots live in `docs/qa/`; the axe report is `docs/qa/axe-report.json`
+- `pnpm test` — 167 core + 18 content + 18 API (Vitest) and 97 mobile (Jest, 19 suites), all passing
+- `pnpm build` — web, API, mobile-web export, and content bundle all succeed (web First Load JS: `/` 152 kB, `/learn/[courseId]` 153 kB, `/lesson/[courseId]/[lessonId]` 166 kB)
+- `pnpm lint` — web and mobile pass (2/2 tasks, no warnings or errors)
+- `pnpm e2e` — 192 Playwright checks across routes, onboarding, rewards, reward integrity, habits, shop, social, practice, rate limiting, license texts, marketing-page rendering, the progress-endpoint integrity boundary, account deletion, the honest AI gate, and axe-core accessibility at 1280×800 and 390×844. Screenshots live in `test-results/screenshots/`; curated key screenshots live in `docs/qa/`; the axe report is `docs/qa/axe-report.json`
+- Local performance pass (2027-01-01): measured web route transfer reduced 74–82%, route First Load JS reduced 13 kB, and cached API course responses compressed ~83% with weak ETag/304. Caveats and baseline comparison are in `docs/release/speeko-finalization-progress.md`; native device performance measurement remains an owner gate.
 - `pnpm verify` — runs typecheck → test → build → secrets scan → license check → e2e in order
 - `pnpm e2e -- tests/e2e/a11y.spec.ts` — focused axe-core accessibility guard (10 routes × 2 viewports)
 - `pnpm e2e -- tests/e2e/ai-gate.spec.ts` — focused AI gate guard (honest 503 when unconfigured)

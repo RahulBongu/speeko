@@ -161,7 +161,7 @@ provisioned or required for the alpha.
 
 ## Smoke tests after deploy
 
-- `curl -si https://<api-origin>/api/courses` → 200 + `Cache-Control: no-store`
+- `curl -si https://<api-origin>/api/courses` → 200 + `Cache-Control: public, max-age=300, stale-while-revalidate=86400` + weak `ETag` + `Vary: Accept-Encoding` (retry with `If-None-Match` → 304; other `/api/*` responses and course errors stay `no-store`)
 - In proxy mode, `curl -si https://<web-origin>/api/courses` → 200 through the web origin
 - Sign-up flow in an incognito window; one full lesson; check the completion reward lands once (not twice)
 - Reload after sign-in; the session must survive, and the session cookie must be stored on the web origin (proxy mode)

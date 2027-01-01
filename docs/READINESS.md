@@ -54,7 +54,9 @@ evidence. A controlled internal trial is possible with the constraints below.
 guest/offline XP client-side and the merge keeps the max value — by design
 (D12); it never reaches a reward path. Rate limiting and cache policy now ship:
 `/api/auth/*` is capped at 60 requests/min per IP, `PUT /api/progress` at
-30/min per account+IP, both returning `429` with `Retry-After`, and every
+30/min per account+IP, both returning `429` with `Retry-After`. Shared course
+GETs (`/api/courses`, `/api/courses/:id`) are publicly cacheable for 300 s with
+stale-while-revalidate, weak ETags/304 and br/gzip compression; every other
 `/api/*` response sets `Cache-Control: no-store`. The limiter is in-memory
 and per process, so a multi-instance deployment needs a shared store (owner
 hosting decision). Separately, the replay economy is closed: a completed lesson
@@ -129,7 +131,7 @@ exercises `revise` (see `review/audio-decision-analysis.md`).
 | Hosting/database decision documented | **Decided 2026-11-18** — Option A; provisioning is an owner action | `docs/decisions/2026-11-16-hosting-and-database.md` — Neon free Postgres + Render free API + Vercel hobby web, with a same-origin `/api` proxy so the session cookie stays first-party; `render.yaml` and `docs/deploy-runbook.md` carry the exact env contract. VPS remains the public-release option. |
 | Release operations checklist | **Pass** — prepared, nothing executed | `docs/decisions/2026-11-16-release-and-operations.md` — GO/NO-GO gates, env/secret handling, migrations, backup+restore drill, rollback, rate limits, logging, post-deploy smoke tests |
 | Environment configuration | **Pass** | `.env.example` for API+web documents all vars; production requires `BETTER_AUTH_SECRET`; mobile endpoints via `app.json extra` (D63); pglite is dev-only |
-| Rate limiting, cache, secrets gate | **Pass** | In-memory fixed-window limiter (`apps/api/src/rate-limit.ts`): 60/min per IP for `/api/auth/*`, 30/min per account+IP for `PUT /api/progress`, `429` + `Retry-After`; `Cache-Control: no-store` on `/api/*`; `scripts/check-secrets.mjs` wired into `pnpm verify`; production boot requires a ≥32-char `BETTER_AUTH_SECRET`. Contract tested against an isolated API with the limiter on (`tests/e2e/rate-limit.spec.ts`). |
+| Rate limiting, cache, secrets gate | **Pass** | In-memory fixed-window limiter (`apps/api/src/rate-limit.ts`): 60/min per IP for `/api/auth/*`, 30/min per account+IP for `PUT /api/progress`, `429` + `Retry-After`; `Cache-Control: no-store` on all non-course `/api/*` responses (shared course GETs use public 300 s + SWR, weak ETag/304 and br/gzip); `scripts/check-secrets.mjs` wired into `pnpm verify`; production boot requires a ≥32-char `BETTER_AUTH_SECRET`. Contract tested against an isolated API with the limiter on (`tests/e2e/rate-limit.spec.ts`). |
 | Backup and recovery | **Requirement on file** | nightly `pg_dump` or provider PITR; a tested restore is a pre-launch gate in the operations checklist and hosting package |
 | Migrations | **Pass** | applied on API start; append-only table strategy keeps forwards-only restores possible; migration target is Postgres |
 | Secrets handling | **Pass** | none in repo (`.gitignore` enforced; `apps/api/.env.example` documents placeholders only) |

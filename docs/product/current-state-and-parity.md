@@ -170,7 +170,10 @@ Implemented and verified:
   reward.
 - Abuse and cache guards: `/api/auth/*` 60 requests/min per IP; `PUT /api/progress`
   30/min per account+IP; `429` + `Retry-After`; `Cache-Control: no-store` on
-  `/api/*`; production boot requires a ≥32-char `BETTER_AUTH_SECRET`.
+  non-course `/api/*` responses, while shared course GETs (`/api/courses`,
+  `/api/courses/:id`) are publicly cacheable for 300 s with stale-while-revalidate,
+  weak ETags/304 and br/gzip compression; production boot requires a ≥32-char
+  `BETTER_AUTH_SECRET`.
 - `/api/leagues` resolves active learners’ profiles in one batched read; weekly
   latency is independent of the total registered-user count.
 - Public profile XP/lessons derive from `lesson_completion_rewards`; the streak
