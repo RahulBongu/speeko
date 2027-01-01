@@ -78,7 +78,7 @@ function TrailConnector({
       width={320}
       height={height}
       viewBox={`-160 0 320 ${height}`}
-      className="pointer-events-none mx-auto block h-auto w-[320px] select-none overflow-visible"
+      className="pointer-events-none mx-auto block h-auto w-full max-w-[320px] select-none overflow-visible"
     >
       <path
         d={d}

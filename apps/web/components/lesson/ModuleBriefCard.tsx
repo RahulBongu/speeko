@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Locale, ModuleBrief } from '@speeko/core';
 import { playLetsGoSound } from '@/lib/mascotVoice';
 import { speak } from '@/lib/speech';
@@ -29,18 +29,44 @@ export function ModuleBriefCard({
 }: ModuleBriefCardProps) {
   const [expanded, setExpanded] = useState(variant === 'modal');
   const [playingAudioUrl, setPlayingAudioUrl] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Only one preview may play at a time, and playback never outlives the card.
+  useEffect(() => {
+    return () => {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.onended = null;
+        audio.onerror = null;
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
   function previewItemAudio(target: string, audioUrl?: string) {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current = null;
+    }
     if (audioUrl) {
       try {
         setPlayingAudioUrl(audioUrl);
         const audio = new Audio(audioUrl);
-        audio.onended = () => setPlayingAudioUrl(null);
+        audioRef.current = audio;
+        audio.onended = () => {
+          if (audioRef.current === audio) audioRef.current = null;
+          setPlayingAudioUrl(null);
+        };
         audio.onerror = () => {
+          if (audioRef.current === audio) audioRef.current = null;
           setPlayingAudioUrl(null);
           speak(target, locale);
         };
         void audio.play().catch(() => {
+          if (audioRef.current === audio) audioRef.current = null;
           setPlayingAudioUrl(null);
           speak(target, locale);
         });
