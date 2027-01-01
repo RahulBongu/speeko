@@ -61,6 +61,15 @@ shot so text does not render in a fallback face.
 `contact-desktop.png` and `contact-mobile.png` are convenience composites of
 the individual files (23 images each). The per-route PNGs are the source of truth.
 
+## Mascot animation demos
+
+`docs/qa/mascot-demo/` holds real screen recordings of the mascot animation polish
+(web crossfades, full-duration tap reactions, mobile-viewport spring accents): desktop
+and mobile-viewport MP4s/GIFs plus a key-states contact sheet. These are **web**
+captures in Chrome (390x844 uses mobile viewport/touch emulation), not native app or
+device footage. See `docs/qa/mascot-demo/README.md` for the capture method and
+contents.
+
 ## Inspection log
 
 - **2026-11-17 — P17 — Replay summary inspected at both viewports.** `lesson-complete-practice.png`

@@ -173,6 +173,18 @@ All files below are **real captures of the running application**. No Stitch mock
 | `docs\qa\desktop-1280x800\studio-hi-starter.png` | 1280×800 (file 1280×800) | screen: studio-hi-starter | guest default state |
 | `docs\qa\desktop-1280x800\studio.png` | 1280×800 (file 1280×800) | screen: studio | guest default state |
 
+### Mascot animation demos – real screen recordings (web)
+
+**Capture method:** Production Next.js web build served locally, recorded with Playwright + installed Chrome, WebM converted to H.264 MP4 and palette GIF with ffmpeg. Silent captures (audio plays in-app). The 390x844 recording uses Chrome mobile viewport/touch emulation and is **not** a native app or device capture.
+
+| Path | Viewport / duration | What it shows |
+|---|---|---|
+| `docs\qa\mascot-demo\mascot-demo-desktop.mp4` | 1280x800, ~19s | Returning learner rest, tap wave full hold, demo reaction buttons with crossfades, lesson thinking/correct feedback |
+| `docs\qa\mascot-demo\mascot-demo-desktop.gif` | 680px wide, 10fps | Looping preview of the desktop capture |
+| `docs\qa\mascot-demo\mascot-demo-mobile.mp4` | 390x844 mobile web viewport, ~11.5s | Returning learner rest, tap wave, Cheer/Celebrate with spring accent |
+| `docs\qa\mascot-demo\mascot-demo-mobile.gif` | 340px wide, 10fps | Looping preview of the mobile-viewport capture |
+| `docs\qa\mascot-demo\mascot-states-contact-sheet.png` | 2x2 frames | Tap wave, cheer, celebrate, correct-answer feedback |
+
 ## Comparison artifact
 
 | Path | Purpose |
