@@ -40,4 +40,4 @@ Voice lines are synthetic speech generated locally via Flow MCP Kokoro TTS (`af_
 | encouragement-2 | Every single try makes your memory stronger. | 19727 B | 19727 B | 2.37 | yes |
 | lets-go | Let's go! | 4943 B | 4943 B | 0.70 | yes |
 
-Validated on 2026-11-26T14:26:24.979Z. ALL CHECKS PASS
+Validated on 2026-12-31T23:04:57.845Z. ALL CHECKS PASS
